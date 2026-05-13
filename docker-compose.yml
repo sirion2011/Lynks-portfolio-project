@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lynks-postgres
+    environment:
+      POSTGRES_USER: lynks
+      POSTGRES_PASSWORD: lynks
+      POSTGRES_DB: lynks
+      TZ: Europe/Minsk
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lynks"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: lynks-redis
+    environment:
+      TZ: Europe/Minsk
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  service-cache:
+    build:
+      context: ./serviceCache
+      dockerfile: build/Dockerfile
+    container_name: lynks-cache
+    ports:
+      - "8081:8081"
+    environment:
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ""
+      REDIS_DB: 0
+      HTTP_PORT: 8081
+      LOG_DIR: /var/log/lynks
+      TZ: Europe/Minsk
+    volumes:
+      - ./logs/cache:/var/log/lynks
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  service-links:
+    build:
+      context: ./serviceLinks
+      dockerfile: build/Dockerfile
+    container_name: lynks-service
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: lynks
+      DB_PASSWORD: lynks
+      DB_NAME: lynks
+      CACHE_URL: http://service-cache:8081
+      LOG_DIR: /var/log/lynks
+      TZ: Europe/Minsk
+    volumes:
+      - ./logs/links:/var/log/lynks
+    depends_on:
+      postgres:
+        condition: service_healthy
+      service-cache:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:

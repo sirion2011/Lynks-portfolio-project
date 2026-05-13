@@ -1,0 +1,18 @@
+# Secrets
+.env
+
+# Logs
+logs/
+*.log
+
+# IDE
+.idea/
+
+# Binaries
+*.exe
+*.test
+main
+
+# OS
+.DS_Store
+Thumbs.db
